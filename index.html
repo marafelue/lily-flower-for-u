@@ -31,7 +31,7 @@ float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
 float S(float a,float b,float x){ return smoothstep(a,b,x); }
 void main(){
   vec3 n=normalize(N); if(n.z<0.) n=-n;
-  float s=U.x, v=U.y, a=abs(v), gloss=.10, through=.0; vec3 c;
+  float s=U.x, v=U.y, a=abs(v), gloss=.10, through=.0, fade=1.; vec3 c;
   if(M<1.5){                                             // kelopak
     vec3 px=dFdx(P), py=dFdy(P); vec3 T=px*dFdx(v)+py*dFdy(v); T/=max(length(T),1e-6);
     float w=noise(vec2(s*5.+I.z*9.,v*3.))*.8;
@@ -41,11 +41,12 @@ void main(){
     float heart=exp(-edge*edge/.27)*S(.03,.32,s)*S(1.04,.50,s);
     c=mix(vec3(1.,.955,.958),vec3(.985,.655,.765),S(1.02,.56,edge)*S(1.05,.80,s));
     c=mix(c,vec3(.905,.33,.52),.88*heart);
-    c=mix(c,vec3(.80,.20,.42),.24*line*(.35+heart));
+    if(M>1.3) c=mix(vec3(1.,.975,.955),vec3(.985,.84,.86),.55*heart);
+    c=mix(c,M>1.3?vec3(.90,.74,.74):vec3(.80,.20,.42),.24*line*(.35+heart));
     c=mix(c,vec3(1.,.90,.91),.50*exp(-v*v/.0016)*S(.95,.4,s)*S(.12,.3,s));
     vec2 g=vec2(s*30.,v*7.5+I.z*17.), id=floor(g); vec2 j=vec2(h(id),h(id+7.))*.5+.25; float r=.13+.13*h(id+3.);
     float zone=S(.10,.18,s)*S(.60,.34,s)*S(.72,.42,a)*step(.42,h(id+11.));
-    float d=length((fract(g)-j)*vec2(1.,.8)); c=mix(c,vec3(.60,.09,.27),.85*zone*S(r,r*.55,d));
+    float d=length((fract(g)-j)*vec2(1.,.8)); c=mix(c,vec3(.60,.09,.27),(M>1.3?.35:.85)*zone*S(r,r*.55,d));
     c=mix(c,vec3(.90,.95,.66),S(.24,.05,s)*(1.-.35*S(.2,.8,a)));
     c=mix(c,vec3(.56,.74,.40),.75*S(.34,.10,s)*exp(-v*v/.012));
     c=mix(c,vec3(.70,.78,.50)*(.94+.1*line),I.y); gloss=.13; through=.42;
@@ -57,10 +58,14 @@ void main(){
     c=mix(c,vec3(.66,.80,.48),.8*exp(-v*v/.006)); c=mix(c,vec3(.56,.72,.40),.6*S(.88,1.,a)); gloss=.20; through=.25;
   } else if(M<4.5){ c=mix(vec3(.80,.90,.62),vec3(.99,.95,.90),S(.15,.7,s)); gloss=.2; }                        // tangkai sari
   else if(M<5.5){ float k=noise(vec2(s*50.,v*22.)); c=mix(vec3(.46,.15,.07),vec3(.86,.38,.14),k); gloss=.04; }  // serbuk sari
+  else if(M>6.5){                                        // bunga pengisi: lima kelopak mungil
+    float q=length(U), an=atan(U.y,U.x)+I.z*6.; float rim=.70+.26*cos(an*5.); fade=S(rim+.10,rim-.10,q); if(fade<.08) discard;
+    n=normalize(vec3(U*.75,1.)); c=mix(vec3(.93,.90,.72),vec3(1.,.96,.965),S(.08,.34,q)); c*=.86+.14*S(.0,.7,q); gloss=.03; through=.15; }
   else { c=mix(vec3(.62,.30,.42),vec3(.84,.62,.60),noise(U*20.)); gloss=.45; }                                 // putik
   float lam=dot(n,L), wrap=clamp((lam+.45)/1.45,0.,1.);
   float sh=0.; for(int i=0;i<8;i++){ float t=float(i)*2.4, q=sqrt(float(i)+.5)*.0024;
     sh+=texture(shadow,vec3(Q.xy+q*vec2(cos(t),sin(t)),Q.z-.0045)); } sh/=8.;
+  if(M>6.5||(M>1.3&&M<1.5)) sh=mix(.62,1.,sh);
   float lit=wrap*mix(.30,1.,sh);
   vec3 amb=mix(vec3(.40,.30,.36),vec3(.50,.45,.50),n.y*.5+.5);
   if(M>3.5&&M<4.5){ amb+=.22; through=.3; }
@@ -69,7 +74,7 @@ void main(){
   col+=vec3(1.,.90,.92)*pow(1.-n.z,3.)*.12*(M<1.5?1.:.4);
   col+=vec3(1.,.97,.95)*pow(max(dot(n,normalize(L+vec3(0,0,1))),0.),34.)*gloss*sh;
   col*=I.x; col=mix(col,1.-exp(-col*1.9),S(.72,1.25,max(col.r,max(col.g,col.b)))*.7);
-  float al=M>1.1&&M<1.3?1.:S(floorY+.06,floorY+.24,P.y); o=vec4(col,al);
+  float al=M>1.1&&M<1.3?1.:S(floorY+.06,floorY+.24,P.y); o=vec4(col,al*fade);
 }
 </script>
 <script id="depth-vs" type="x-shader">#version 300 es
@@ -92,6 +97,9 @@ void main(){ vec2 p=(gl_FragCoord.xy-size*.5)/span; p=vec2(p.x+.5,.88889-p.y);
     float on=smoothstep(1.5+.45*i,5.+.45*i,time)*(.95+.35*sin(.5*time+1.9*i));
     q.xy+=vec2(.03*sin(.25*time+2.1*i),.04*sin(.2*time+1.3*i));
     b+=vec3(36,17,21)/255.*q.w*on*(1.-smoothstep(q.z*.45,q.z*1.15,distance(p,q.xy))); }
+  for(int k=0;k<16;k++){ float i=float(k), a=fract(sin(i*12.99)*4375.5), d=fract(sin(i*78.23)*4375.5), u=fract(d+time*(.010+.008*a));
+    vec2 q=vec2(a+.05*sin(.5*time+i*2.),1.75-1.75*u); float tw=.5+.5*sin(time*(.8+a)+i*1.7);
+    float g=length(p-q); b+=vec3(1.,.80,.62)*(.55*exp(-g*g/.0000065)+.10*exp(-g*g/.00016))*tw*tw*smoothstep(4.,9.,time)*sin(3.1416*u); }
   o=vec4(b,0.); }
 </script>
 <script id="halo-fs" type="x-shader">#version 300 es
@@ -116,15 +124,19 @@ void main(){ vec2 px=gl_FragCoord.xy, g=px/cell, k=floor(g); vec4 c=texelFetch(s
 <script>
 {
 // ---------------------------------------------------------------- ubah di sini
-const PESAN=["yang ini udah dibenerin"];
-const TEMPO=1.7, GOYANG=1, TEKS_MULAI=6.6, HURUF_PER_DETIK=14, TEKS_HILANG=12.5;
+const PESAN=["jangan disiram ya, nanti konslet.","cukup disayang aja, yang bikin juga, xixi"];
+const TEMPO=1.7, GOYANG=1, TEKS_MULAI=6.6, HURUF_PER_DETIK=14, TEKS_HILANG=16.5;
 // x, y, z, arah, ukuran, putaran, mulai tumbuh, mulai mekar, mekar akhir
 const FLOWERS=[
   [.50,.57,.16,[.06,.42,.90],.385,12,0,4.6,1],
   [.275,.96,.24,[-.36,.24,.90],.345,34,.8,5.9,.96],
   [.715,1.03,.20,[.34,.26,.90],.335,2,1.4,7.1,.93],
   [.81,.55,0,[.38,.92,.20],.25,20,1.9,8,.02],
-  [.17,.53,-.03,[-.34,.93,.16],.215,50,2.4,8,.03]];
+  [.17,.53,-.03,[-.34,.93,.16],.215,50,2.4,8,.03],
+  [.485,1.235,.15,[-.04,.20,.97],.235,20,1.6,7.8,.90,1]];      // angka terakhir 1 = lily putih
+// bunga kecil pengisi (baby's breath): x, y, z, lebar gerombol, jumlah
+const FILLER=[[.31,.66,-.10,.085,15],[.68,.40,-.16,.075,12],[.36,.34,-.16,.070,11],[.70,.79,-.06,.080,14],[.075,.78,-.10,.060,10],
+  [.925,.80,-.10,.060,10],[.49,.93,-.04,.075,13],[.13,1.27,.02,.075,12],[.88,1.31,.02,.070,12]];
 // batang ke-, posisi, arah, panjang, lebar, lengkung
 const LEAVES=[[0,.34,-1,.34,.036,.10],[0,.46,1,.33,.034,.12],[1,.40,-1,.34,.036,.16],[2,.38,1,.36,.036,.15],
   [3,.52,1,.30,.030,.06],[4,.52,-1,.30,.030,.06],[0,.20,1,.30,.032,.18],[1,.20,-1,.30,.032,.20]];
@@ -167,14 +179,14 @@ function curve(k,x){x=clamp(x)*5;const i=min(4,x|0),f=x-i,a=k[max(0,i-1)],b=k[i]
   return b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)))}
 
 class Lily{
-  constructor(k,[x,y,z,axis,size,spin,grow,bloom,full]){
+  constructor(k,[x,y,z,axis,size,spin,grow,bloom,full,white]){
     Object.assign(this,{k,size,full,spin:spin*PI/180,tg:grow,tb:bloom,phase:1.7*k,axis:unit(axis),center:[x-.5,HALF-y,z]});
     this.root=[ROOT[0]-.5+.016*(k-2),FLOOR,-.02*k];
     const r=random(40+k), R=(a,b)=>a+(b-a)*r(), six=[0,1,2,3,4,5];
     this.jit=six.map(()=>R(-.07,.07));this.curl=six.map(()=>R(-9,9));this.wave=six.map(()=>R(0,TAU));this.twist=six.map(()=>R(-.16,.16));
     this.late=six.map(p=>(p%2?0:.10)+R(0,.13));
     this.stem=grid(70,12,2,r());const big=full>.5;
-    this.petals=six.map(()=>big?grid(46,19,1,r()):grid(26,9,1,r()));
+    this.petals=six.map(()=>big?grid(46,19,white?1.4:1,r()):grid(26,9,1,r()));
     this.st=big?[...six,6].map(j=>({line:grid(20,9,4,r()),tip:grid(j==6?9:15,j==6?19:11,j==6?6:5,r()),a:j==6?.6:TAU*(j+.5)/6+R(-.12,.12),reach:j==6?1.16:R(.93,1.05),spread:j==6?.25:R(.85,1.12),tilt:R(-.5,.5)})):[]}
   growth(t){return ease((umur(t)-this.tg)/GROW)}
   prepare(t){const g=max(this.growth(t),.004);const turn=this.full>.5?ease((umur(t)-this.tb+1.2)/(BLOOM*.8)):g;
@@ -236,6 +248,27 @@ class Leaf{
         p[1]+=.01*GOYANG*s*s*sin(W+6*at);put(g,i,j,p[0],p[1],p[2],s,v,.6+.4*smooth(0,.35,s),0)}}
     normals(g)}
 }
+class Spray{
+  constructor(i,[x,y,z,wide,n]){const r=random(70+i);this.c=[x-.5,HALF-y,z];this.i=i;this.phase=.9*i;this.start=1.2+r()*1.6;this.root=[(x-.5)*.10,FLOOR,-.08];
+    this.stem=grid(26,5,2,r());this.tw=[];
+    for(let k=0;k<n;k++){const a=TAU*(k*.381966),d=Math.sqrt((k+.5)/n);
+      this.tw.push({u:.66+.26*r(),d:[wide*d*cos(a),wide*(.9*d*sin(a)+.25),.05*(r()-.5)],late:r(),size:.0105+.0060*r(),twig:grid(5,2,2,r()),bud:grid(2,2,7,r())})}}
+  at(u,g){const c=this.c,r=this.root,p=bez([r,[r[0]*2,r[1]+(c[1]-r[1])*.42,r[2]],[c[0]*.80,c[1]-(c[1]-r[1])*.26,c[2]],c],u),k=1-(1-g)**(1.55-.55*u);
+    return[r[0]+(p[0]-r[0])*k**1.6,r[1]+(p[1]-r[1])*k,r[2]+(p[2]-r[2])*k]}
+  draw(t){const g=max(.004,ease((umur(t)-this.start)/7)),P=[],n=this.stem.n;for(let i=0;i<n;i++)P.push(sway(this.at(i/(n-1)*.96,g),t,this.phase));
+    tube(this.stem,P,u=>.0034*(1-.55*u)*(.4+.6*g),()=>.9);
+    const tip=this.at(1,g);
+    for(const w of this.tw){const grow=ease((umur(t)-this.start-3.2-2.6*w.late)/4.5),open=ease((umur(t)-this.start-5-3.6*w.late)/3.4);
+      if(grow<.01){hide(w.twig);hide(w.bud);continue}
+      const a=this.at(w.u,g),b=[0,1,2].map(q=>mix(a[q],tip[q]+w.d[q],grow));b[0]+=.0025*GOYANG*sin(TAU*t/PERIOD*2+w.late*TAU);
+      const A=sway(a,t,this.phase),E=sway(b,t,this.phase),m=[(A[0]+E[0])/2+.12*(E[1]-A[1])*(w.d[0]>0?.5:-.5),(A[1]+E[1])/2-.006,(A[2]+E[2])/2];
+      const dx=E[0]-A[0],dy=E[1]-A[1],l=Math.hypot(dx,dy)||1,h=.0013;
+      for(let i=0;i<5;i++){const f=i/4,k=1-f,x=k*k*A[0]+2*k*f*m[0]+f*f*E[0],y=k*k*A[1]+2*k*f*m[1]+f*f*E[1],z=mix(A[2],E[2],f);
+        put(w.twig,i,0,x-dy/l*h,y+dx/l*h,z,f,-1,.95,0);put(w.twig,i,1,x+dy/l*h,y-dx/l*h,z,f,1,.95,0)}
+      for(let i=0;i<10;i++){const k=(w.twig.at+i)*SIZE;data[k+3]=0;data[k+4]=.4;data[k+5]=.9}
+      const R=w.size*(.35+.65*open);for(let i=0;i<2;i++)for(let j=0;j<2;j++)put(w.bud,i,j,E[0]+(2*i-1)*R,E[1]+(2*j-1)*R,E[2]+.006,2*i-1,2*j-1,1,0);
+      for(let i=0;i<4;i++)data[(w.bud.at+i)*SIZE+5]=1}}
+}
 class Falling{
   constructor(i,r){const R=(a,b)=>a+(b-a)*r();this.g=grid(16,9,1.2,r());this.x=(i+.5)/7+R(-.06,.06);this.start=6+(i*3%7)/7*PERIOD;this.z=i%2?-.35:.55;
     this.size=R(.085,.12);this.spin=r()<.5?1:2;this.ph=[R(0,TAU),R(0,TAU),R(0,TAU)]}
@@ -247,7 +280,7 @@ class Falling{
       put(g,i,j,x+X*this.size,y+Y*this.size,this.z+Z*this.size,.55+.4*s,v,this.z>0?.95:.6,0)}
     normals(g)}
 }
-const lilies=FLOWERS.map((f,k)=>new Lily(k,f)),leaves=LEAVES.map((l,i)=>new Leaf(i,l)),rf=random(9),falling=[...Array(7).keys()].map(i=>new Falling(i,rf));
+const lilies=FLOWERS.map((f,k)=>new Lily(k,f)),leaves=LEAVES.map((l,i)=>new Leaf(i,l)),sprays=FILLER.map((f,i)=>new Spray(i,f)),rf=random(9),falling=[...Array(7).keys()].map(i=>new Falling(i,rf));
 data=new Float32Array(count*SIZE);
 
 // ---- teks
@@ -292,7 +325,7 @@ function start(){
   const rb=random(4),bokeh=new Float32Array([...Array(11)].flatMap(()=>[rb(),.05+1.45*rb(),.035+.065*rb(),.2+.3*rb()]));
   const bind=(u,t)=>{gl.activeTexture(gl.TEXTURE0+u);gl.bindTexture(gl.TEXTURE_2D,t)};
   function draw(t){
-    lilies.forEach(l=>{l.prepare(t);l.draw(t)});leaves.forEach(l=>l.draw(t,lilies[l.k]));falling.forEach(f=>f.draw(t));
+    lilies.forEach(l=>{l.prepare(t);l.draw(t)});leaves.forEach(l=>l.draw(t,lilies[l.k]));sprays.forEach(f=>f.draw(t));falling.forEach(f=>f.draw(t));
     gl.bindVertexArray(mesh);gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferSubData(gl.ARRAY_BUFFER,0,data);
     bind(0,null);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
     gl.bindFramebuffer(gl.FRAMEBUFFER,fbS);gl.viewport(0,0,SH,SH);gl.clear(gl.DEPTH_BUFFER_BIT);
